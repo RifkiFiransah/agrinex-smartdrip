@@ -17,101 +17,101 @@ DB_DATABASE=agri_lara
 DB_USERNAME=your_username
 DB_PASSWORD=your_password
 
-# Start server
-php artisan serve
-```
+# AgriNex — Smart Agriculture IoT Platform
 
-API akan berjalan di `http://localhost:8000`
+This repository contains the AgriNex Laravel backend and the Blade + Alpine.js web dashboard used to monitor a multi-node IoT irrigation system (Nodes 1–12 + Node 65 weather station). It provides ingestion endpoints for sensor data and valve logs, chart data for the dashboard, and utilities for exports and debugging.
 
-## 📡 API Endpoints
+## What’s included
 
-### Health & Info
-- `GET /api/health` - Health check
-- `GET /api/docs` - API documentation
+- `agrinex-lara/` — Laravel application (controllers, services, models, views)
+- `API_DOCUMENTATION.md` — Full API reference (endpoints, payloads, examples)
+- `UI_DOCUMENTATION.md` — Web UI documentation (pages, components, data flow, troubleshooting)
+- `sensordata.json`, `valveon.json`, `valveoff.json` — example payloads for testing
 
-### Sensor Data API
-- `POST /api/v1/sensor-data` - Submit sensor data
-- `GET /api/v1/sensor-data` - Get sensor data (with filters)
-- `GET /api/v1/sensor-data/statistics` - Get statistics
-- `GET /api/v1/sensor-data/latest` - Get latest readings
+## Quick start (development)
 
-### Irrigation API
-- `POST /api/v1/irrigation` - Submit irrigation data
-- `GET /api/v1/irrigation` - Get irrigation logs
-- `GET /api/v1/irrigation/statistics` - Get irrigation statistics
-
-### Export API
-- `GET /api/v1/export` - Export data (JSON/CSV/SQL)
-- `GET /api/v1/export/list` - List export files
-- `GET /api/v1/export/download/{filename}` - Download export file
-
-### Monitor API
-- `GET /api/v1/monitor/stats` - System statistics
-- `GET /api/v1/monitor/logs` - Application logs
-- `GET /api/v1/monitor/health` - Health check
-- `GET /api/v1/monitor/nodes` - Node status
-
-### Dashboard API
-- `GET /api/v1/dashboard/charts` - Chart data (7 hari)
-
-### Legacy Endpoints
-- `POST /index.php` - Legacy sensor data
-- `POST /api_getdata.php` - Legacy getdata endpoint
-
-## 📚 Documentation
-
-- **[API_DOCUMENTATION.md](API_DOCUMENTATION.md)** - Complete API reference dengan request/response examples
-- **[AgriNex Laravel API V1.3.postman_collection.json](AgriNex%20Laravel%20API%20V1.3.postman_collection.json)** - Postman collection untuk testing
-
-## ⚠️ Important Notes
-
-### Request Format
-Semua request dari IoT devices **WAJIB include field `statistics`**:
-
-```json
-{
-  "metadata": {...},
-  "data": {...},
-  "statistics": {
-    "total_records": 17,
-    "records_by_table": {...},
-    "node_status": {...}
-  }
-}
-```
-
-### JSON Backup
-Setiap request otomatis disimpan ke table `json_backup` untuk:
-- Audit trail & debugging
-- Data recovery
-- Analytics & monitoring
-
-## 🗄️ Database
-
-```
-agri_lara (MySQL Database)
-├── node (13 nodes: 1-12 + 65 weather)
-├── getdata_logs (Sensor collection sessions)
-├── sensor_node_data (Node 1-12 sensor readings)
-├── sensor_weather_data (Node 65 weather data)
-├── irrigate_logs (Irrigation sessions)
-├── valve_logs (Valve operations: ON/OFF)
-├── node_logs (Node communication & signal quality)
-└── json_backup (Automatic request backup)
-```
-
-### Key Tables
-
-**sensor_node_data:** Voltage, current, temperature, soil moisture dari Node 1-12  
-**sensor_weather_data:** Light, rain, wind, humidity dari Node 65  
-**valve_logs:** Status valve (ON/OFF), durasi, volume air, flow rate  
-**json_backup:** Full JSON backup setiap request untuk audit trail
-
-## 🧪 Testing
-
-### Test dengan Postman
+1. Install dependencies
 
 ```bash
+composer install
+npm ci   # optional, if you are using frontend build tools
+```
+
+2. Configure `.env`
+
+```bash
+cp .env.example .env
+php artisan key:generate
+# Update DB_ env vars: DB_DATABASE, DB_USERNAME, DB_PASSWORD
+```
+
+3. Run migrations (if you have a local DB)
+
+```bash
+php artisan migrate --seed
+```
+
+4. Serve the app
+
+```bash
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Open the dashboard at: http://127.0.0.1:8000
+
+## Important developer notes
+
+- The UI is primarily server-rendered Blade templates with dynamic behaviour handled by Alpine.js and Chart.js. The main dashboard view is `resources/views/welcome-modular-fix.blade.php`.
+- Frontend expects certain API shapes (see `API_DOCUMENTATION.md`). If you change the API payload shape, update `resources/views/partials/dashboard-scripts.blade.php` (`dashboard()` Alpine object) accordingly.
+- BMKG forecast is proxied by the backend route `/api/bmkg/forecast` and normalized into an `entries` array consumed by the UI.
+
+## PWA and static assets
+
+- The dashboard includes optional PWA registration. Ensure the following files exist in `public/` to avoid 404s and console errors:
+  - `public/manifest.json` — web manifest
+  - `public/sw.js` — service worker (can be a minimal placeholder if you do not use PWA features)
+
+If you do not want PWA registration, remove or guard the `navigator.serviceWorker.register(...)` block in the frontend script.
+
+## Running basic tests / API checks
+
+Check health:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/ingest/health
+```
+
+Check BMKG proxy (should return `{ "entries": [...] }`):
+
+```bash
+curl http://127.0.0.1:8000/api/bmkg/forecast | jq '.entries | length'
+```
+
+Get dashboard chart data (7 days):
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/dashboard/charts?days=7&type=all" | jq '.data'
+```
+
+## Troubleshooting quick checklist
+
+- Console shows `manifest.json` or `sw.js` 404 → add minimal files to `public/` or disable PWA registration.
+- Console shows repeated forecast processing / duplicate logs → check that `partials/dashboard-scripts.blade.php` is not included more than once in your layout or page.
+- Charts say "No 24h/30d data to render" → verify chart API responds with arrays under `data.*.values` and `data.*.labels` and that `data_points` > 0.
+- SQL unknown-column errors (e.g. `node_id` vs `id_node`) → confirm DB schema and use model relationships; server code already updated to use relationships where possible.
+
+## Links
+
+- API reference: `API_DOCUMENTATION.md`
+- UI reference: `UI_DOCUMENTATION.md`
+
+## License
+
+This project uses open-source components (Laravel, Chart.js, Alpine.js). The repository license follows the project's chosen license (check top-level LICENSE if present).
+
+---
+
+If you want, I can commit this README update and push it to `origin/main`. Let me know and I will run the commit/push for you.
 # Import Postman collection
 File > Import > "AgriNex Laravel API V1.3.postman_collection.json"
 
@@ -159,21 +159,3 @@ curl "http://localhost:8000/api/v1/export?format=json&table=sensor_node_data&lim
 ✅ Automatic JSON backup system  
 ✅ Irrigation control & monitoring  
 ✅ Data export (JSON, CSV, SQL)  
-✅ System monitoring & health checks  
-✅ 7-day historical data  
-✅ Weather station integration  
-✅ 13 nodes monitoring (Node 1-12 + Node 65)  
-
-## � API Version History
-
-### v1.3 (Current - October 2025)
-- Complete sensor data & irrigation endpoints
-- JSON backup system untuk audit trail
-- Export API dengan multi-format support
-- Monitor & health check endpoints
-- Comprehensive error handling
-- Full Postman collection
-
-## 📄 License
-
-Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
